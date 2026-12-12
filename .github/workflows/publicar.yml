@@ -1,0 +1,36 @@
+# Publica la imagen de reglas: develop → :develop · main → :<VERSION> y :latest.
+# La imagen solo puede contener lo que está en este repositorio; verificar.sh lo revisa antes de publicar.
+name: Publicar reglas
+
+on:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir
+        run: docker build --no-cache --pull --provenance=false --sbom=false -q -t nexus-reglas:verificada .
+      - name: Verificar
+        run: ./verificar.sh nexus-reglas:verificada .
+      - name: Probar con la plantilla
+        run: docker run --rm --network none -v "$PWD/plantilla:/repo:ro" nexus-reglas:verificada /repo
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          imagen="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nexus-reglas"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then etiquetas="$(cat VERSION) latest"; else etiquetas="develop"; fi
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          for e in $etiquetas; do
+            docker tag nexus-reglas:verificada "$imagen:$e"
+            docker push -q "$imagen:$e"
+          done
+          docker logout ghcr.io
