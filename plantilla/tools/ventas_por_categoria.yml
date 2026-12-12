@@ -1,0 +1,22 @@
+# Ejemplo genérico (Odoo estándar). Revisión Ley 21.719: solo agregados por
+# categoría de producto y mes; no declara clientes ni vendedores.
+formato: 1
+nombre: ventas_por_categoria
+titulo: Ventas por categoría
+descripcion: >
+  Venta neta confirmada por categoría de producto o por mes. «Empresa» es la
+  razón social que vende; «categoría» describe el producto. No identifica
+  clientes ni vendedores.
+origen: odoo
+modelo: sale.report
+fecha: date
+filtro_fijo:
+  - [state, in, [sale, done]]
+metricas:
+  neto: sum(price_subtotal)
+agrupar_por:
+  categoria: categ_id
+  mes: date:month
+parametros:
+  periodo: {max_dias: 366}
+  top: {defecto: 10, maximo: 50}

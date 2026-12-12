@@ -1,0 +1,56 @@
+# Revisión automática de las tools (CI de Nexus). Corre en cada push y en cada PR.
+# Usa el validador público de Nexus (solo reglas; no se conecta a nada ni usa datos).
+# Es un aviso temprano: Nexus vuelve a aplicar las mismas reglas en cada Pull.
+# Sin secretos: solo el permiso temporal de esta ejecución (GITHUB_TOKEN) para comentar el PR.
+name: Revisar tools
+
+on:
+  push:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versión del validador
+        id: version
+        run: echo "v=$(awk '/^validador:/ {print $2}' nexus.yml)" >> "$GITHUB_OUTPUT"
+      - name: PR que trajo el cambio
+        # En un push a staging/main se revisa el PR mergeado de ese commit (su checklist y su origen):
+        # GitHub no siempre repite la revisión al marcar casillas, y en la versión gratis no bloquea el merge.
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            cp "$GITHUB_EVENT_PATH" evento.json
+          elif [ "$GITHUB_REF_NAME" = "staging" ] || [ "$GITHUB_REF_NAME" = "main" ]; then
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+                 --jq "[.[] | select(.merged_at != null and .base.ref == \"$GITHUB_REF_NAME\")][0] // empty")
+            if [ -n "$pr" ]; then echo "{\"pull_request\": $pr}" > evento.json
+            else echo "{\"push_directo\": \"$GITHUB_REF_NAME\"}" > evento.json; fi
+          else
+            echo '{}' > evento.json
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Revisar
+        run: |
+          set -o pipefail
+          docker run --rm --network none \
+            -v "$PWD:/repo:ro" -v "$PWD/evento.json:/evento.json:ro" \
+            -e GITHUB_EVENT_PATH=/evento.json \
+            "ghcr.io/muchoexito/nexus-reglas:${{ steps.version.outputs.v }}" /repo | tee resumen.md
+      - name: Resumen
+        if: always()
+        run: |
+          [ -f resumen.md ] && cat resumen.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -s resumen.md ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file resumen.md --edit-last --create-if-none
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

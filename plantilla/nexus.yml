@@ -1,0 +1,4 @@
+# Repositorio de tools de Systcom Nexus (P-24).
+cliente: __CLIENTE__        # slug del cliente en Nexus
+formato: 1                  # versión del formato YAML de las tools
+validador: develop          # versión de las reglas públicas de Nexus (ghcr.io/muchoexito/nexus-reglas)
