@@ -23,7 +23,9 @@ from pathlib import Path
 
 from ..reglas.repositorio import reglas_pr
 from .formato import ToolDeclarada
-from .validar import validar
+from .validar import leer_estructura, validar
+
+ESTRUCTURA = "nexus-estructura.json"  # ficha 031: la deja Nexus en el ZIP de la CI (tablas en uso, sin datos)
 
 # Resultado de una tool de cubos: (sin problemas, texto de la fila).
 RevisarCubo = Callable[[ToolDeclarada], tuple[bool, str]]
@@ -39,7 +41,8 @@ def revisar(repo: Path, evento: dict | None = None, revisar_cubo: RevisarCubo = 
     lineas = ["## Revisión de tools Nexus", ""]
     if not carpeta.is_dir():
         return False, "\n".join(lineas + ["❌ No existe la carpeta `tools/`."])
-    validas, errores = validar(carpeta)
+    estructura = leer_estructura(repo / ESTRUCTURA)
+    validas, errores = validar(carpeta, estructura)
 
     filas: list[tuple[str, str]] = []
     ok = not errores
@@ -53,6 +56,9 @@ def revisar(repo: Path, evento: dict | None = None, revisar_cubo: RevisarCubo = 
     for archivo, e in sorted(errores.items()):
         filas.append((archivo, "❌ " + "; ".join(e)))
 
+    if estructura is None and any(t.origen == "cubo" for t in validas.values()):
+        lineas += [f"ℹ️ Sin `{ESTRUCTURA}`: no se verificaron tablas ni columnas de las tools de cubos y tablas "
+                   "(descárguelo con el ZIP de la CI desde la consola de Nexus).", ""]
     lineas += ["| Tool | Resultado |", "|---|---|"]
     lineas += [f"| `{a}` | {r} |" for a, r in filas] or ["| — | No hay archivos .yml en `tools/` |"]
     reglas = reglas_pr(evento or {})

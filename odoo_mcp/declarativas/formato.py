@@ -8,7 +8,9 @@ Reglas (Ley 21.719 y frontera del servidor):
 
 - Odoo: solo modelos de reporte y campos de la lista blanca del producto
   (``odoo_client.CAMPOS_PERMITIDOS``); métricas solo ``sum``.
-- Cubos: no hay lista fija de tablas (cada cliente es distinto). Toda
+- Cubos y tablas: no hay lista fija de tablas (cada cliente es distinto). La
+  tool elige sus tablas por tipo (``cubo: stock``) o nombra una tabla en uso
+  en el cliente (``tabla: stock_quant``, ficha 031). Toda
   columna usada se **declara** con su clase; las dimensiones declaran
   ``personal: no``; un nombre que parece dato personal (rut, cliente,
   vendedor, correo…) bloquea la tool.
@@ -23,12 +25,13 @@ from pathlib import Path
 
 import yaml
 
-from ..reglas.cubos import COLUMNAS_EMPRESA, TIPOS_CUBO
+from ..reglas.cubos import COLUMNAS_EMPRESA, SENSIBLES, TIPOS_CUBO
 from ..reglas.odoo import CAMPOS_PERMITIDOS, GRANULARIDADES_FECHA, OPERADORES_PERMITIDOS
 
 FORMATO = 1
 NOMBRE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
 COLUMNA = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+TABLA = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 CLAVE = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 MAX_BYTES = 20_000          # por archivo
 MAX_TOOLS = 100             # por carpeta
@@ -128,6 +131,7 @@ class ToolDeclarada:
     dimensiones: tuple[Dimension, ...]
     modelo: str | None = None         # odoo
     cubo: str | None = None           # cubo: tipo (019)
+    tabla: str | None = None          # cubo: una tabla en uso en el cliente (ficha 031), en vez de un tipo
     fecha: str | None = None
     filtro_fijo: tuple[tuple, ...] = ()
     columnas: dict = field(default_factory=dict)  # cubo: columna -> {"clase", "personal"}
@@ -217,7 +221,7 @@ def parsear(datos: object, archivo: str = "tool", tools_base: frozenset[str] = f
     e: list[str] = []
     if not isinstance(datos, dict):
         raise FormatoInvalido(archivo, ["el archivo debe ser un objeto YAML (clave: valor)"])
-    conocidas = {"formato", "nombre", "titulo", "descripcion", "origen", "modelo", "cubo", "fecha", "filtro_fijo",
+    conocidas = {"formato", "nombre", "titulo", "descripcion", "origen", "modelo", "cubo", "tabla", "fecha", "filtro_fijo",
                  "metricas", "agrupar_por", "columnas", "parametros"}
     sobran = sorted(set(map(str, datos)) - conocidas)
     if sobran:
@@ -248,19 +252,34 @@ def parsear(datos: object, archivo: str = "tool", tools_base: frozenset[str] = f
 
     top_defecto, top_maximo, max_dias = _parametros(datos.get("parametros"), e)
     columnas: dict = {}
-    modelo = cubo = None
+    modelo = cubo = tabla = None
     if origen == "odoo":
         modelo = datos.get("modelo")
         if modelo not in MODELOS_ODOO:
             e.append(f"«modelo» debe ser uno de: {', '.join(sorted(MODELOS_ODOO))}")
             raise FormatoInvalido(archivo, e)
-        for clave in ("cubo", "columnas"):
+        for clave in ("cubo", "tabla", "columnas"):
             if clave in datos:
-                e.append(f"«{clave}» solo aplica a tools de cubos")
+                e.append(f"«{clave}» solo aplica a tools de cubos y tablas")
+    elif "tabla" in datos:
+        # Ficha 031: una tabla registrada en «Cubos y tablas» del cliente (se verifica en el Pull y al usarla).
+        tabla = datos.get("tabla")
+        if "cubo" in datos:
+            e.append("use «cubo» (un tipo) o «tabla» (una tabla), no ambos")
+        if not isinstance(tabla, str) or not TABLA.match(tabla):
+            e.append("«tabla» debe ser el nombre de una tabla (a-z, 0-9, _)")
+            tabla = None
+        elif tabla in SENSIBLES:
+            e.append(f"«tabla»: {tabla} tiene datos personales o reservados; aún no se permite en tools "
+                     "(llegará con sus columnas permitidas)")
+        if "modelo" in datos:
+            e.append("«modelo» solo aplica a tools de Odoo")
+        columnas = _columnas(datos.get("columnas"), e)
     else:
         cubo = datos.get("cubo")
         if cubo not in TIPOS_CUBO or cubo == "general":
-            e.append(f"«cubo» debe ser un tipo de cubo: {', '.join(t for t in TIPOS_CUBO if t != 'general')}")
+            e.append(f"«cubo» debe ser un tipo de cubo: {', '.join(t for t in TIPOS_CUBO if t != 'general')} "
+                     "(o nombre una tabla con «tabla»)")
         if "modelo" in datos:
             e.append("«modelo» solo aplica a tools de Odoo")
         columnas = _columnas(datos.get("columnas"), e)
@@ -295,7 +314,7 @@ def parsear(datos: object, archivo: str = "tool", tools_base: frozenset[str] = f
         raise FormatoInvalido(archivo, e)
     return ToolDeclarada(
         nombre=nombre, titulo=titulo.strip(), descripcion=" ".join(descripcion.split()), origen=origen,
-        metricas=metricas, dimensiones=dimensiones, modelo=modelo, cubo=cubo, fecha=fecha, filtro_fijo=filtros,
+        metricas=metricas, dimensiones=dimensiones, modelo=modelo, cubo=cubo, tabla=tabla, fecha=fecha, filtro_fijo=filtros,
         columnas=columnas, periodo_max_dias=max_dias, top_defecto=top_defecto, top_maximo=top_maximo,
         archivo=archivo)
 

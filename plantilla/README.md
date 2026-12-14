@@ -12,7 +12,7 @@ cada tool en cada Pull igual.
 1. Copie en la **raíz** del repositorio:
    - la carpeta `.github/` (en Mac y Linux está oculta: en Finder,
      `Cmd + Shift + .` para verla);
-   - `nexus.yml` y `validar.sh`.
+   - `nexus.yml`, `validar.sh` y `nexus-estructura.json`.
 2. Si el repositorio ya tiene `.github/pull_request_template.md`, agregue al
    suyo la sección «Checklist Ley 21.719».
 3. **No reemplace `tools/`**: sus tools se quedan como están. El ejemplo
@@ -41,6 +41,23 @@ Se avanza solo por PR: `develop` → `staging` → `main`.
    y eso lo firma quien escribe la tool.
 4. La descripción distingue **empresa** (razón social), **marca**,
    **categoría** y **cliente**.
+5. **Origen** de los datos:
+   - `origen: odoo` con un `modelo` de reporte de Odoo (lista blanca).
+   - `origen: cubo` con `cubo: <tipo>` (stock, ventas, cuentas por
+     cobrar o pagar) para leer todos los cubos de ese tipo, o con
+     `tabla: <nombre>` para leer **una tabla** que el cliente tenga en uso
+     en Nexus (consola → «Cubos y tablas»). Las tablas con datos personales
+     (`account_move`, `res_partner`, etc.) aún no se permiten.
+
+## Estructura de las tablas (`nexus-estructura.json`)
+
+Lo entrega la consola de Nexus en el ZIP de la CI: los nombres y tipos de
+las columnas de las tablas **en uso** del cliente, sin datos ni conexión. Con
+él, la CI verifica que cada tool use tablas en uso y columnas que existen con
+el tipo correcto (montos y cantidades numéricos; fechas date o timestamp).
+Si el cliente agrega o cambia tablas en «Cubos y tablas», descargue el ZIP de
+nuevo y reemplace este archivo. Nexus hace la misma verificación en cada Pull
+con la estructura vigente.
 
 ## Cómo revisar
 
