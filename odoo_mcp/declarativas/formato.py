@@ -25,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from ..reglas.cubos import COLUMNAS_EMPRESA, SENSIBLES, TIPOS_CUBO
+from ..reglas.cubos import COLUMNAS_EMPRESA, COLUMNAS_PERMITIDAS, SENSIBLES, TIPOS_CUBO
 from ..reglas.odoo import CAMPOS_PERMITIDOS, GRANULARIDADES_FECHA, OPERADORES_PERMITIDOS
 
 FORMATO = 1
@@ -74,6 +74,10 @@ PALABRAS_PERSONALES = frozenset({
     "direccion", "domicilio", "address", "calle", "vendedor", "vendedora", "seller", "salesperson", "cliente",
     "clientes", "customer", "partner", "nombre", "nombres", "apellido", "apellidos", "persona", "empleado",
     "trabajador", "employee", "contacto", "contact", "usuario", "user", "firstname", "lastname", "fullname",
+    # Ficha 031, fase 3 (hallazgo de la 026): usuarios de Odoo, texto libre, referencias y secretos.
+    "uid", "narration", "note", "notes", "nota", "notas", "comment", "comments", "comentario", "comentarios",
+    "ref", "reference", "referencia", "origin", "token",
+    "password", "secret", "signature",
 })
 COMBINACIONES_PERSONALES = ("full_name", "first_name", "last_name")
 
@@ -269,12 +273,18 @@ def parsear(datos: object, archivo: str = "tool", tools_base: frozenset[str] = f
         if not isinstance(tabla, str) or not TABLA.match(tabla):
             e.append("«tabla» debe ser el nombre de una tabla (a-z, 0-9, _)")
             tabla = None
-        elif tabla in SENSIBLES:
-            e.append(f"«tabla»: {tabla} tiene datos personales o reservados; aún no se permite en tools "
-                     "(llegará con sus columnas permitidas)")
         if "modelo" in datos:
             e.append("«modelo» solo aplica a tools de Odoo")
         columnas = _columnas(datos.get("columnas"), e)
+        if tabla in SENSIBLES:  # ficha 031, fase 3: solo columnas permitidas de esa tabla
+            permitidas = COLUMNAS_PERMITIDAS.get(tabla, frozenset())
+            if not permitidas:
+                e.append(f"«tabla»: {tabla} tiene datos de personas o secretos y no se permite en tools")
+            else:
+                fuera = sorted(set(columnas) - permitidas)
+                if fuera:
+                    e.append(f"«tabla» {tabla} tiene datos personales: no se permiten las columnas "
+                             f"{', '.join(fuera)} (permitidas: {', '.join(sorted(permitidas))})")
     else:
         cubo = datos.get("cubo")
         if cubo not in TIPOS_CUBO or cubo == "general":

@@ -46,8 +46,11 @@ Se avanza solo por PR: `develop` → `staging` → `main`.
    - `origen: cubo` con `cubo: <tipo>` (stock, ventas, cuentas por
      cobrar o pagar) para leer todos los cubos de ese tipo, o con
      `tabla: <nombre>` para leer **una tabla** que el cliente tenga en uso
-     en Nexus (consola → «Cubos y tablas»). Las tablas con datos personales
-     (`account_move`, `res_partner`, etc.) aún no se permiten.
+     en Nexus (consola → «Cubos y tablas»). En las tablas con datos
+     personales (`account_move`, `sale_order`, `res_partner`, …) solo
+     se aceptan las columnas de `COLUMNAS_PERMITIDAS`, publicada en
+     `odoo_mcp/reglas/cubos.py` (montos, fechas, estados; nunca el
+     socio, los usuarios ni el texto libre).
 
 ## Estructura de las tablas (`nexus-estructura.json`)
 
