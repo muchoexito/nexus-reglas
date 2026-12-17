@@ -1,0 +1,21 @@
+# Ejemplo genérico (cubos). Revisión Ley 21.719: solo saldos por tramo de
+# vencimiento y empresa; no declara clientes ni documentos.
+formato: 1
+nombre: cxc_por_tramo
+titulo: Cuentas por cobrar por tramo
+descripcion: >
+  Saldo por cobrar por tramo de antigüedad del vencimiento y por empresa, desde
+  los cubos de cuentas por cobrar (cierre de su última carga). «Empresa» es la
+  razón social que emite la factura. No identifica clientes ni documentos.
+origen: cubo
+cubo: cuentas_por_cobrar
+metricas:
+  saldo: sum(sld_peso)
+agrupar_por:
+  tramo: antiguedad(fecha_vencimiento)
+  empresa: empresa
+columnas:
+  sld_peso: {clase: monto}
+  fecha_vencimiento: {clase: fecha}
+parametros:
+  top: {defecto: 10, maximo: 20}
